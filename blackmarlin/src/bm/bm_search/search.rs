@@ -289,7 +289,7 @@ pub fn search<Search: SearchType>(
                         nmp_depth,
                         alpha,
                         beta,
-                        false,
+                        true,
                     );
                     thread.in_verif = false;
                     verified = verification >= beta;
