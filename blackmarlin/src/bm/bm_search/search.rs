@@ -421,7 +421,7 @@ pub fn search<Search: SearchType>(
         */
         if non_mate_line
             && !is_capture
-            && quiets.len()
+            && moves_seen
                 >= shared_context
                     .lmp_lookup
                     .get(depth as usize, improving as usize)
