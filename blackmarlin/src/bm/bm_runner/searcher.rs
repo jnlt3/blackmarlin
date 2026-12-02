@@ -130,7 +130,7 @@ impl SharedCtx {
                 }
             }),
             lmp_lookup: LookUp2d::new(|depth, improving| {
-                let mut x = 2.97 + depth as f32 * depth as f32;
+                let mut x = 3.34 + depth as f32 * 0.37 + depth as f32 * depth as f32 ;
                 if improving == 0 {
                     x /= 1.94;
                 }
