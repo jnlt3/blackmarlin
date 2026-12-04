@@ -111,6 +111,9 @@ pub fn search<Search: SearchType>(
 ) -> Evaluation {
     thread.ss[ply as usize].pv_len = 0;
 
+    if alpha >= beta {
+        return alpha;
+    }
     if ply != 0 && (thread.abort || thread.abort_search(thread.nodes())) {
         thread.trigger_abort();
         return Evaluation::min();
@@ -148,12 +151,15 @@ pub fn search<Search: SearchType>(
     We also use the best move from the transposition table
     to help with move ordering
     */
+    if tt_entry
+        .and_then(|entry| entry.table_move)
+        .is_some_and(|mv| !pos.board().is_legal(mv))
+    {
+        tt_entry = None;
+    }
     if let Some(entry) = tt_entry {
-        best_move = entry.table_move.filter(|&mv| pos.board().is_legal(mv));
         thread.tt_hits += 1;
-        if entry.table_move.is_some() && best_move.is_none() {
-            tt_entry = None;
-        }
+        best_move = entry.table_move;
         if !Search::PV && entry.depth >= depth {
             let score = entry.score;
             match entry.bounds {
@@ -580,7 +586,7 @@ pub fn search<Search: SearchType>(
             highest_score = Some(score);
             if score > alpha {
                 best_move = Some(make_move);
-                if (Search::PV || (ply == 0 && moves_seen == 1)) && !thread.abort {
+                if Search::PV && !thread.abort {
                     let (child_pv, len) = {
                         let child = &thread.ss[ply as usize + 1];
                         (child.pv, child.pv_len)
@@ -660,6 +666,9 @@ pub fn q_search(
     mut alpha: Evaluation,
     beta: Evaluation,
 ) -> Evaluation {
+    if alpha >= beta {
+        return alpha;
+    }
     if thread.abort || thread.abort_search(thread.nodes()) {
         thread.trigger_abort();
         return Evaluation::min();
@@ -676,7 +685,13 @@ pub fn q_search(
 
     let mut best_move = None;
     let initial_alpha = alpha;
-    let tt_entry = shared_context.t_table.get(pos.board());
+    let mut tt_entry = shared_context.t_table.get(pos.board());
+    if tt_entry
+        .and_then(|entry| entry.table_move)
+        .is_some_and(|mv| !pos.board().is_legal(mv))
+    {
+        tt_entry = None;
+    }
     if let Some(entry) = tt_entry {
         best_move = entry.table_move;
         match entry.bounds {

@@ -19,9 +19,9 @@ impl Evaluation {
     pub fn new_checkmate(mate_in: i16) -> Self {
         Self {
             score: if mate_in < 0 {
-                -CHECKMATE_EVAL - mate_in
+                -CHECKMATE_EVAL - mate_in * 2
             } else {
-                CHECKMATE_EVAL - mate_in
+                CHECKMATE_EVAL - mate_in * 2
             },
         }
     }
@@ -77,7 +77,11 @@ impl std::ops::Shl<Depth> for Evaluation {
             0
         };
         Self {
-            score: self.score.saturating_neg().saturating_add(sign),
+            score: self
+                .score
+                .saturating_neg()
+                .saturating_add(sign)
+                .clamp(-CHECKMATE_EVAL, CHECKMATE_EVAL),
         }
     }
 }
@@ -92,7 +96,11 @@ impl std::ops::Shr<Depth> for Evaluation {
             0
         };
         Self {
-            score: self.score.saturating_neg().saturating_add(sign),
+            score: self
+                .score
+                .saturating_neg()
+                .saturating_sub(sign)
+                .clamp(-CHECKMATE_EVAL, CHECKMATE_EVAL),
         }
     }
 }
