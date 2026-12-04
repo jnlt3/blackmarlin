@@ -525,7 +525,8 @@ pub fn search<Search: SearchType>(
             let depth = (depth as i32 + extension) as u32;
             let lmr_depth = (depth as i16 - reduction) as u32;
             //Reduced Search/Zero Window if no reduction
-            let zw = alpha >> Next;
+            let zw_alpha = (alpha + 1) >> Next;
+            let zw_beta = alpha >> Next;
 
             let lmr_score = search::<Search::Zw>(
                 pos,
@@ -533,8 +534,8 @@ pub fn search<Search: SearchType>(
                 shared_context,
                 ply + 1,
                 lmr_depth - 1,
-                zw - 1,
-                zw,
+                zw_alpha,
+                zw_beta,
                 true,
             );
             score = lmr_score << Next;
@@ -550,8 +551,8 @@ pub fn search<Search: SearchType>(
                     shared_context,
                     ply + 1,
                     depth - 1,
-                    zw - 1,
-                    zw,
+                    zw_alpha,
+                    zw_beta,
                     !cut_node,
                 );
                 score = zw_score << Next;
