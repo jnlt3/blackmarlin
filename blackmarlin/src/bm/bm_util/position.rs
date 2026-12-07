@@ -76,16 +76,19 @@ impl Position {
             return true;
         }
         let hash = self.hash();
+        let hmc = self.current.halfmove_clock() as usize;
         let two_fold = self
             .boards
             .iter()
             .rev()
             .take(ply as usize - 1)
+            .take(hmc)
             .any(|board| board.hash() == hash);
         let three_fold = self
             .boards
             .iter()
             .rev()
+            .take(hmc)
             .skip(ply as usize - 1)
             .filter(|board| board.hash() == hash)
             .count()
