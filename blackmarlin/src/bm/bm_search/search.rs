@@ -468,8 +468,8 @@ pub fn search<Search: SearchType>(
         let (_, new_stm_threat) = pos.threats();
 
         let gives_check = !pos.board().checkers().is_empty();
-        if gives_check {
-            extension = extension.max(1);
+        if extension == 0 && gives_check {
+            extension = 1;
         }
 
         /*
