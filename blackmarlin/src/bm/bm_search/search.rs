@@ -618,7 +618,7 @@ pub fn search<Search: SearchType>(
     if !move_exists {
         return match pos.board().checkers().is_empty() {
             true => Evaluation::new(0),
-            false => Evaluation::new_checkmate(-1),
+            false => Evaluation::checkmated(),
         };
     }
     let highest_score = highest_score.unwrap();

@@ -6,7 +6,7 @@ pub enum Depth {
     Next,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug)]
 pub struct Evaluation {
     score: i16,
 }
@@ -23,6 +23,12 @@ impl Evaluation {
             } else {
                 CHECKMATE_EVAL - mate_in * 2
             },
+        }
+    }
+
+    pub const fn checkmated() -> Self {
+        Self {
+            score: -CHECKMATE_EVAL - 1,
         }
     }
 
@@ -77,11 +83,7 @@ impl std::ops::Shl<Depth> for Evaluation {
             0
         };
         Self {
-            score: self
-                .score
-                .saturating_neg()
-                .saturating_add(sign)
-                .clamp(-CHECKMATE_EVAL, CHECKMATE_EVAL),
+            score: self.score.saturating_neg().saturating_add(sign),
         }
     }
 }
@@ -96,12 +98,31 @@ impl std::ops::Shr<Depth> for Evaluation {
             0
         };
         Self {
-            score: self
-                .score
-                .saturating_neg()
-                .saturating_sub(sign)
-                .clamp(-CHECKMATE_EVAL, CHECKMATE_EVAL),
+            score: self.score.saturating_neg().saturating_sub(sign),
         }
+    }
+}
+
+impl PartialEq for Evaluation {
+    fn eq(&self, other: &Self) -> bool {
+        self.score.clamp(-CHECKMATE_EVAL, CHECKMATE_EVAL)
+            == other.score.clamp(-CHECKMATE_EVAL, CHECKMATE_EVAL)
+    }
+}
+
+impl Eq for Evaluation {}
+
+impl PartialOrd for Evaluation {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Evaluation {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.score
+            .clamp(-CHECKMATE_EVAL, CHECKMATE_EVAL)
+            .cmp(&other.score.clamp(-CHECKMATE_EVAL, CHECKMATE_EVAL))
     }
 }
 
