@@ -126,7 +126,7 @@ pub fn search<Search: SearchType>(
     At depth 0, we run Quiescence Search
     */
     if depth == 0 || ply >= MAX_PLY {
-        return q_search(pos, thread, shared_context, ply, alpha, beta);
+        return q_search::<Search>(pos, thread, shared_context, ply, alpha, beta);
     }
 
     let skip_move = thread.ss[ply as usize].skip_move;
@@ -234,7 +234,7 @@ pub fn search<Search: SearchType>(
         let razor_margin = razor_margin(depth);
         if do_razor(depth) && eval + razor_margin <= alpha {
             let zw = alpha - razor_qsearch();
-            let q_search = q_search(pos, thread, shared_context, ply, zw, zw + 1);
+            let q_search = q_search::<Search::Zw>(pos, thread, shared_context, ply, zw, zw + 1);
             if q_search <= zw {
                 return q_search;
             }
@@ -652,7 +652,7 @@ Quiescence Search is a form of search that only searches tactical moves to achie
 This is done as the static evaluation function isn't suited to detecting tactical aspects of the position.
 */
 
-pub fn q_search(
+pub fn q_search<Search: SearchType>(
     pos: &mut Position,
     thread: &mut ThreadCtx,
     shared_context: &SharedCtx,
@@ -679,16 +679,18 @@ pub fn q_search(
     let tt_entry = shared_context.t_table.get(pos.board());
     if let Some(entry) = tt_entry {
         best_move = entry.table_move;
-        match entry.bounds {
-            Bounds::LowerBound => {
-                if entry.score >= beta {
-                    return entry.score;
+        if !Search::PV {
+            match entry.bounds {
+                Bounds::LowerBound => {
+                    if entry.score >= beta {
+                        return entry.score;
+                    }
                 }
-            }
-            Bounds::Exact => return entry.score,
-            Bounds::UpperBound => {
-                if entry.score <= alpha {
-                    return entry.score;
+                Bounds::Exact => return entry.score,
+                Bounds::UpperBound => {
+                    if entry.score <= alpha {
+                        return entry.score;
+                    }
                 }
             }
         }
@@ -736,7 +738,7 @@ pub fn q_search(
             continue;
         }
         pos.make_move_fetch(make_move, |board| shared_context.t_table.prefetch(board));
-        let search_score = q_search(
+        let search_score = q_search::<Search>(
             pos,
             thread,
             shared_context,
