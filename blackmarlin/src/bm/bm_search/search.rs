@@ -705,35 +705,44 @@ pub fn q_search(
     This is done as captures aren't necessarily the best moves.
     */
     let history = thread.history.noisy(pos);
+    let mut move_gen = QSearchMoveGen::new(history);
     let corr_stand_pat = stand_pat + history.correction();
-    if !in_check && corr_stand_pat > alpha {
-        alpha = corr_stand_pat;
+    if !in_check {
+        move_gen.skip_quiets();
         highest_score = Some(corr_stand_pat);
-        if corr_stand_pat >= beta {
-            return corr_stand_pat;
+        if corr_stand_pat > alpha {
+            alpha = corr_stand_pat;
+            if corr_stand_pat >= beta {
+                return corr_stand_pat;
+            }
         }
     }
 
     let mut move_cnt = 0;
-    let mut move_gen = QSearchMoveGen::new(history);
     while let Some(make_move) = move_gen.next(pos) {
-        /*
-        Prune all losing captures
-        */
-        if !compare_see(pos.board(), make_move, 0) {
-            continue;
-        }
-        /*
-        Fail high if SEE puts us above beta
-        */
-        if stand_pat + 1000 >= beta
-            && compare_see(pos.board(), make_move, (beta - stand_pat + 192).raw())
-        {
-            return beta;
-        }
-        // Also prune neutral captures when static eval is low
-        if stand_pat + 192 <= alpha && !compare_see(pos.board(), make_move, 1) {
-            continue;
+        if highest_score.is_some() {
+            move_gen.skip_quiets();
+            if move_cnt >= 2 {
+                break;
+            }
+            /*
+            Prune all losing captures
+            */
+            if !compare_see(pos.board(), make_move, 0) {
+                continue;
+            }
+            /*
+            Fail high if SEE puts us above beta
+            */
+            if stand_pat + 1000 >= beta
+                && compare_see(pos.board(), make_move, (beta - stand_pat + 192).raw())
+            {
+                return beta;
+            }
+            // Also prune neutral captures when static eval is low
+            if stand_pat + 192 <= alpha && !compare_see(pos.board(), make_move, 1) {
+                continue;
+            }
         }
         pos.make_move_fetch(make_move, |board| shared_context.t_table.prefetch(board));
         let search_score = q_search(
@@ -744,6 +753,7 @@ pub fn q_search(
             beta >> Next,
             alpha >> Next,
         );
+        pos.unmake_move();
         let score = search_score << Next;
         if highest_score.is_none() || score > highest_score.unwrap() {
             highest_score = Some(score);
@@ -752,15 +762,10 @@ pub fn q_search(
             best_move = Some(make_move);
             alpha = score;
             if score >= beta {
-                pos.unmake_move();
                 break;
             }
         }
-        pos.unmake_move();
         move_cnt += 1;
-        if move_cnt >= 2 {
-            break;
-        }
     }
 
     if thread.abort {

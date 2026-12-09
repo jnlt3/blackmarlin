@@ -213,13 +213,16 @@ impl<'a> OrderedMoveGen<'a> {
 #[derive(PartialEq, Eq)]
 enum QPhase {
     GenCaptures,
-    GoodCaptures,
+    Captures,
+    GenQuiets,
+    Quiets,
 }
 
 pub struct QSearchMoveGen<'a> {
     phase: QPhase,
     captures: ArrayVec<ScoredMove, MAX_MOVES>,
     history: NoisyHist<'a>,
+    skip_quiets: bool,
 }
 
 impl<'a> QSearchMoveGen<'a> {
@@ -228,7 +231,12 @@ impl<'a> QSearchMoveGen<'a> {
             phase: QPhase::GenCaptures,
             captures: ArrayVec::new(),
             history,
+            skip_quiets: false,
         }
+    }
+
+    pub fn skip_quiets(&mut self) {
+        self.skip_quiets = true;
     }
 
     /// Generate a legal capture that hasn't been generated before primarily ordered
@@ -236,7 +244,7 @@ impl<'a> QSearchMoveGen<'a> {
     /// - En-passant is ignored
     pub fn next(&mut self, pos: &Position) -> Option<Move> {
         if self.phase == QPhase::GenCaptures {
-            self.phase = QPhase::GoodCaptures;
+            self.phase = QPhase::Captures;
             let stm = pos.board().side_to_move();
             pos.board().generate_moves(|mut piece_moves| {
                 piece_moves.to &= pos.board().colors(!stm);
@@ -247,8 +255,27 @@ impl<'a> QSearchMoveGen<'a> {
                 false
             });
         }
-        let index = select_highest(&self.captures)?;
-        let capture = self.captures.swap_remove(index).mv;
-        Some(capture)
+        if self.phase == QPhase::Captures {
+            let index = select_highest(&self.captures)?;
+            if let Some(capture) = self.captures.swap_pop(index) {
+                return Some(capture.mv);
+            }
+            self.phase = QPhase::GenQuiets;
+        }
+        if self.skip_quiets {
+            return None;
+        }
+        if self.phase == QPhase::GenQuiets {
+            self.phase = QPhase::Quiets;
+            let stm = pos.board().side_to_move();
+            pos.board().generate_moves(|mut piece_moves| {
+                piece_moves.to &= !pos.board().colors(!stm);
+                for mv in piece_moves {
+                    self.captures.push(ScoredMove::new(mv, 0));
+                }
+                false
+            });
+        }
+        self.captures.pop().map(|scored_move| scored_move.mv)
     }
 }
