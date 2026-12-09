@@ -697,20 +697,19 @@ pub fn q_search(
     let mut highest_score = None;
     let in_check = !pos.board().checkers().is_empty();
 
+    let history = thread.history.noisy(pos);
     let tt_eval = tt_entry.and_then(|entry| entry.eval);
     let raw_eval = tt_eval.unwrap_or_else(|| pos.get_eval());
-    let stand_pat = raw_eval + pos.aggression(thread.stm, thread.eval);
+    let stand_pat = raw_eval + history.correction() + pos.aggression(thread.stm, thread.eval);
     /*
     If not in check, we have a stand pat score which is the static eval of the current position.
     This is done as captures aren't necessarily the best moves.
     */
-    let history = thread.history.noisy(pos);
-    let corr_stand_pat = stand_pat + history.correction();
-    if !in_check && corr_stand_pat > alpha {
-        alpha = corr_stand_pat;
-        highest_score = Some(corr_stand_pat);
-        if corr_stand_pat >= beta {
-            return corr_stand_pat;
+    if !in_check && stand_pat > alpha {
+        alpha = stand_pat;
+        highest_score = Some(stand_pat);
+        if stand_pat >= beta {
+            return stand_pat;
         }
     }
 
