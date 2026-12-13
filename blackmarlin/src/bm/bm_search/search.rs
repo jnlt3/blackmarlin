@@ -126,7 +126,7 @@ pub fn search<Search: SearchType>(
     At depth 0, we run Quiescence Search
     */
     if depth == 0 || ply >= MAX_PLY {
-        return q_search(pos, thread, shared_context, ply, alpha, beta);
+        return q_search::<Search>(pos, thread, shared_context, ply, alpha, beta);
     }
 
     let skip_move = thread.ss[ply as usize].skip_move;
@@ -234,7 +234,7 @@ pub fn search<Search: SearchType>(
         let razor_margin = razor_margin(depth);
         if do_razor(depth) && eval + razor_margin <= alpha {
             let zw = alpha - razor_qsearch();
-            let q_search = q_search(pos, thread, shared_context, ply, zw, zw + 1);
+            let q_search = q_search::<Search::Zw>(pos, thread, shared_context, ply, zw, zw + 1);
             if q_search <= zw {
                 return q_search;
             }
@@ -652,7 +652,7 @@ Quiescence Search is a form of search that only searches tactical moves to achie
 This is done as the static evaluation function isn't suited to detecting tactical aspects of the position.
 */
 
-pub fn q_search(
+pub fn q_search<Search: SearchType>(
     pos: &mut Position,
     thread: &mut ThreadCtx,
     shared_context: &SharedCtx,
@@ -679,16 +679,18 @@ pub fn q_search(
     let tt_entry = shared_context.t_table.get(pos.board());
     if let Some(entry) = tt_entry {
         best_move = entry.table_move;
-        match entry.bounds {
-            Bounds::LowerBound => {
-                if entry.score >= beta {
-                    return entry.score;
+        if !Search::PV {
+            match entry.bounds {
+                Bounds::LowerBound => {
+                    if entry.score >= beta {
+                        return entry.score;
+                    }
                 }
-            }
-            Bounds::Exact => return entry.score,
-            Bounds::UpperBound => {
-                if entry.score <= alpha {
-                    return entry.score;
+                Bounds::Exact => return entry.score,
+                Bounds::UpperBound => {
+                    if entry.score <= alpha {
+                        return entry.score;
+                    }
                 }
             }
         }
@@ -697,46 +699,54 @@ pub fn q_search(
     let mut highest_score = None;
     let in_check = !pos.board().checkers().is_empty();
 
+    let history = thread.history.noisy(pos);
     let tt_eval = tt_entry.and_then(|entry| entry.eval);
     let raw_eval = tt_eval.unwrap_or_else(|| pos.get_eval());
-    let stand_pat = raw_eval + pos.aggression(thread.stm, thread.eval);
+    let stand_pat = raw_eval + history.correction() + pos.aggression(thread.stm, thread.eval);
     /*
     If not in check, we have a stand pat score which is the static eval of the current position.
     This is done as captures aren't necessarily the best moves.
     */
-    let history = thread.history.noisy(pos);
-    let corr_stand_pat = stand_pat + history.correction();
-    if !in_check && corr_stand_pat > alpha {
-        alpha = corr_stand_pat;
-        highest_score = Some(corr_stand_pat);
-        if corr_stand_pat >= beta {
-            return corr_stand_pat;
+    let mut move_gen = QSearchMoveGen::new(history);
+    if !in_check {
+        move_gen.skip_quiets();
+        highest_score = Some(stand_pat);
+        if stand_pat > alpha {
+            alpha = stand_pat;
+            if stand_pat >= beta {
+                return stand_pat;
+            }
         }
     }
 
     let mut move_cnt = 0;
-    let mut move_gen = QSearchMoveGen::new(history);
     while let Some(make_move) = move_gen.next(pos) {
-        /*
-        Prune all losing captures
-        */
-        if !compare_see(pos.board(), make_move, 0) {
-            continue;
-        }
-        /*
-        Fail high if SEE puts us above beta
-        */
-        if stand_pat + 1000 >= beta
-            && compare_see(pos.board(), make_move, (beta - stand_pat + 192).raw())
-        {
-            return beta;
-        }
-        // Also prune neutral captures when static eval is low
-        if stand_pat + 192 <= alpha && !compare_see(pos.board(), make_move, 1) {
-            continue;
+        if highest_score.is_some() {
+            move_gen.skip_quiets();
+            if move_cnt >= 2 {
+                break;
+            }
+            /*
+            Prune all losing captures
+            */
+            if !compare_see(pos.board(), make_move, 0) {
+                continue;
+            }
+            /*
+            Fail high if SEE puts us above beta
+            */
+            if stand_pat + 1000 >= beta
+                && compare_see(pos.board(), make_move, (beta - stand_pat + 192).raw())
+            {
+                return beta;
+            }
+            // Also prune neutral captures when static eval is low
+            if stand_pat + 192 <= alpha && !compare_see(pos.board(), make_move, 1) {
+                continue;
+            }
         }
         pos.make_move_fetch(make_move, |board| shared_context.t_table.prefetch(board));
-        let search_score = q_search(
+        let search_score = q_search::<Search>(
             pos,
             thread,
             shared_context,
@@ -744,6 +754,7 @@ pub fn q_search(
             beta >> Next,
             alpha >> Next,
         );
+        pos.unmake_move();
         let score = search_score << Next;
         if highest_score.is_none() || score > highest_score.unwrap() {
             highest_score = Some(score);
@@ -752,15 +763,10 @@ pub fn q_search(
             best_move = Some(make_move);
             alpha = score;
             if score >= beta {
-                pos.unmake_move();
                 break;
             }
         }
-        pos.unmake_move();
         move_cnt += 1;
-        if move_cnt >= 2 {
-            break;
-        }
     }
 
     if thread.abort {
