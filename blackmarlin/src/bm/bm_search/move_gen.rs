@@ -256,8 +256,9 @@ impl<'a> QSearchMoveGen<'a> {
             });
         }
         if self.phase == QPhase::Captures {
-            let index = select_highest(&self.captures)?;
-            if let Some(capture) = self.captures.swap_pop(index) {
+            if let Some(index) = select_highest(&self.captures)
+                && let Some(capture) = self.captures.swap_pop(index)
+            {
                 return Some(capture.mv);
             }
             self.phase = QPhase::GenQuiets;
