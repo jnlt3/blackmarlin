@@ -212,6 +212,7 @@ impl<'a> OrderedMoveGen<'a> {
 
 #[derive(PartialEq, Eq)]
 enum QPhase {
+    TtMove,
     GenCaptures,
     Captures,
     GenQuiets,
@@ -220,18 +221,20 @@ enum QPhase {
 
 pub struct QSearchMoveGen<'a> {
     phase: QPhase,
+    tt_move: Option<Move>,
     captures: ArrayVec<ScoredMove, MAX_MOVES>,
     history: NoisyHist<'a>,
     skip_quiets: bool,
 }
 
 impl<'a> QSearchMoveGen<'a> {
-    pub fn new(history: NoisyHist<'a>) -> Self {
+    pub fn new(tt_move: Option<Move>, history: NoisyHist<'a>) -> Self {
         Self {
-            phase: QPhase::GenCaptures,
+            phase: QPhase::TtMove,
             captures: ArrayVec::new(),
             history,
             skip_quiets: false,
+            tt_move,
         }
     }
 
@@ -243,6 +246,14 @@ impl<'a> QSearchMoveGen<'a> {
     /// by captured pieces value and then capture history
     /// - En-passant is ignored
     pub fn next(&mut self, pos: &Position) -> Option<Move> {
+        if self.phase == QPhase::TtMove {
+            self.phase = QPhase::GenCaptures;
+            if let Some(mv) = self.tt_move
+                && pos.board().is_legal(mv)
+            {
+                return Some(mv);
+            }
+        }
         if self.phase == QPhase::GenCaptures {
             self.phase = QPhase::Captures;
             let stm = pos.board().side_to_move();

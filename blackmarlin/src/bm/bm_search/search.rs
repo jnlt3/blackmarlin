@@ -707,7 +707,7 @@ pub fn q_search<Search: SearchType>(
     If not in check, we have a stand pat score which is the static eval of the current position.
     This is done as captures aren't necessarily the best moves.
     */
-    let mut move_gen = QSearchMoveGen::new(history);
+    let mut move_gen = QSearchMoveGen::new(best_move,history);
     if !in_check {
         move_gen.skip_quiets();
         highest_score = Some(stand_pat);
